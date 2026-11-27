@@ -31,11 +31,15 @@ def main():
             elif opcion == "3":
                 resultado = multiplicar(a, b)
             else:
+                if b == 0:
+                    raise ZeroDivisionError("No se puede dividir por cero.")
                 resultado = dividir(a, b)
 
             print("Resultado:", resultado)
 
-        except ValueError as error:
+        except ValueError:
+            print("Error: Por favor, ingresa solo valores numéricos.")
+        except ZeroDivisionError as error:
             print("Error:", error)
 
 
