@@ -38,3 +38,16 @@ def test_only_authorizes_pending_checks_for_selected_pr(monkeypatch):
     monkeypatch.setattr(terminal, "yes", lambda _: True)
     assert terminal.authorize_pending_checks(github, pr)
     github.call.assert_called_once_with("/actions/runs/1/approve", "POST")
+
+
+def test_run_retries_transient_404_without_dispatching_again(monkeypatch):
+    github = Mock()
+    github.dispatch.return_value = {"id": 99, "url": "https://example.test/99"}
+    github.get.side_effect = [
+        terminal.GitHubError("Aún no disponible", status=404),
+        {"status": "completed", "conclusion": "success"},
+    ]
+    monkeypatch.setattr(terminal.time, "sleep", lambda seconds: None)
+    assert terminal.run_workflow(github, "test.yml", {}) == 99
+    github.dispatch.assert_called_once_with("test.yml", "main", {})
+    assert github.get.call_count == 2

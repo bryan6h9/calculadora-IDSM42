@@ -59,13 +59,21 @@ def run_workflow(github, workflow, inputs, *, require_success=True):
     print("GitHub Actions:", result["url"])
     if type(run_id) is not int:
         raise GitHubError("GitHub no devolvió el ID de la ejecución. Consulta el enlace anterior.")
-    deadline = time.monotonic() + 15 * 60
+    started = time.monotonic()
+    deadline = started + 15 * 60
     previous = None
     while time.monotonic() < deadline:
-        run = github.get(f"/actions/runs/{run_id}")
+        try:
+            run = github.get(f"/actions/runs/{run_id}")
+        except GitHubError as error:
+            if error.status != 404 or previous is not None or time.monotonic() - started >= 45:
+                raise
+            print("GitHub todavía está registrando la ejecución…")
+            time.sleep(5)
+            continue
         status = run["status"]
         if status != previous:
-            print(visible({"queued": "En cola…", "in_progress": "En ejecución…"}.get(status, status)))
+            print(visible({"queued": "En cola…", "in_progress": "En ejecución…", "completed": "Finalizada"}.get(status, status)))
             previous = status
         if status == "completed":
             if require_success and run["conclusion"] != "success":
