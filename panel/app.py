@@ -1,4 +1,5 @@
 """Panel local para el repositorio de la calculadora."""
+import base64
 import hmac
 import io
 import os
@@ -219,6 +220,22 @@ def create_app():
                 abort(400, "Selecciona una ejecución de propuesta válida.")
             inputs["origen"] = str(source)
         return jsonify(gh.dispatch(workflow, ref, inputs))
+
+    @app.get("/api/archivos/<filename>")
+    def file_preview(filename):
+        if filename not in FILES:
+            abort(400, "Archivo no permitido.")
+        ref = os.getenv("PANEL_REF", "main")
+        if not re.fullmatch(r"main|feature/[a-zA-Z0-9_-]{1,80}", ref):
+            abort(400, "PANEL_REF debe ser main o una rama feature/ válida.")
+        data = gh.get(f"/contents/{filename}", ref=ref)
+        if data.get("encoding") != "base64" or data.get("size", LIMIT + 1) > LIMIT:
+            raise GitHubError("GitHub no puede mostrar este archivo como texto.")
+        try:
+            source = base64.b64decode("".join(data["content"].split()), validate=True).decode("utf-8")
+        except (KeyError, ValueError):
+            raise GitHubError("GitHub devolvió un archivo ilegible.") from None
+        return jsonify(source=source, ref=ref, url=data["html_url"])
 
     @app.get("/api/runs/<int:run>")
     def run_details(run):

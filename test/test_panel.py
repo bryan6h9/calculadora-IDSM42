@@ -80,3 +80,20 @@ def test_parser_accepts_diagnosis_after_a_single_block():
         "```python3\nprint(1)\n```\nNota de verificación.", "app.py"
     ) == ("Nota de verificación.", "print(1)\n")
     assert parse("**SIN_CAMBIOS**", "app.py") == ("SIN_CAMBIOS", None)
+
+
+def test_file_preview_uses_configured_ref_and_allowlist(panel, monkeypatch):
+    client, _ = panel
+    monkeypatch.setenv("PANEL_REF", "feature/demo")
+    fetch = Mock(return_value={
+        "encoding": "base64", "size": 9, "content": "cHJpbnQo\nMSk=",
+        "html_url": "https://github.com/" + REPO + "/blob/feature/demo/app.py",
+    })
+    monkeypatch.setattr(GitHub, "get", fetch)
+    assert client.get("/api/archivos/README.md").status_code == 400
+    fetch.assert_not_called()
+    response = client.get("/api/archivos/app.py")
+    assert response.status_code == 200
+    assert response.json["source"] == "print(1)"
+    assert response.json["ref"] == "feature/demo"
+    fetch.assert_called_once_with("/contents/app.py", ref="feature/demo")

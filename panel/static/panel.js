@@ -1,6 +1,6 @@
 const el = id => document.getElementById(id);
 const text = (tag, value) => Object.assign(document.createElement(tag), {textContent: value});
-const state = {session: null, selected: null, loading: false, version: 0};
+const state = {session: null, selected: null, loading: false, version: 0, sourceVersion: 0};
 const labels = {success: "correcto", failure: "falló", queued: "en cola",
   completed: "finalizado", in_progress: "en curso", skipped: "omitido",
   cancelled: "cancelado", open: "abierto", closed: "cerrado"};
@@ -45,6 +45,47 @@ function report(message, url) {
   if (url) el("notice").append(" ", link("Abrir en GitHub", url));
 }
 
+function statusBadge(value) {
+  const badge = text("span", label(value));
+  badge.className = "badge";
+  badge.dataset.status = value || "pending";
+  return badge;
+}
+
+function linesInto(target, source, isDiff = false) {
+  const lines = source.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  const content = document.createDocumentFragment();
+  for (const line of lines) {
+    const item = text("span", line || " ");
+    if (isDiff && line.startsWith("+")) item.classList.add("added");
+    if (isDiff && line.startsWith("-")) item.classList.add("removed");
+    if (isDiff && line.startsWith("@@")) item.classList.add("hunk");
+    content.append(item);
+  }
+  target.replaceChildren(content);
+}
+
+async function showSource() {
+  const version = ++state.sourceVersion;
+  el("source-code").hidden = el("source-link").hidden = el("source-ref").hidden = true;
+  el("source-message").hidden = false;
+  el("source-message").textContent = "Cargando código…";
+  try {
+    const file = await api("/api/archivos/" + encodeURIComponent(el("archivo").value));
+    if (version !== state.sourceVersion) return;
+    linesInto(el("source-code"), file.source);
+    el("source-ref").textContent = file.ref;
+    const sourceLink = link("Ver en GitHub", file.url);
+    if (sourceLink.href) el("source-link").href = sourceLink.href;
+    el("source-link").hidden = !sourceLink.href;
+    el("source-code").hidden = el("source-ref").hidden = false;
+    el("source-message").hidden = true;
+  } catch (error) {
+    if (version === state.sourceVersion) el("source-message").textContent = error.message;
+  }
+}
+
 function addButton(parent, title, operation) {
   const button = text("button", title);
   button.addEventListener("click", () => action(button, operation));
@@ -66,24 +107,25 @@ async function refresh() {
       const row = text("li", "");
       const run = runs.find(item => item.workflow_id === workflow.id);
       row.append(link(workflow.name, workflow.html_url),
-        " · " + (run ? label(run.conclusion || run.status) : label(workflow.state)));
+        statusBadge(run ? run.conclusion || run.status : workflow.state));
       return row;
     }));
     renderList("runs", runs.map(run => {
       const row = text("li", "");
-      row.append(link(run.display_title + " #" + run.run_number, run.html_url),
-        " · " + run.head_branch + " · " + label(run.conclusion || run.status) +
-        " · " + new Date(run.created_at).toLocaleString());
+      const details = text("div", "");
+      details.append(link(run.display_title + " #" + run.run_number, run.html_url),
+        text("small", run.head_branch + " · " + new Date(run.created_at).toLocaleString()));
+      row.append(details, statusBadge(run.conclusion || run.status));
       addButton(row, "Ver pasos", () => showRun(run.id));
       return row;
     }));
     renderList("prs", prs.map(pr => {
       const row = text("li", "");
       row.append(link("#" + pr.number + " " + pr.title, pr.html_url),
-        " · " + label(pr.merged_at ? "integrado" : pr.state));
+        statusBadge(pr.merged_at ? "integrado" : pr.state));
       if (pr.state === "open" && pr.head.repo?.full_name === repo.full_name &&
           /^gemini\/correccion-\d+(?:-\d+)?$/.test(pr.head.ref) && pr.base.ref === repo.default_branch) {
-        row.append(" · Espera de decisión · " + pr.head.sha.slice(0, 8));
+        row.append(text("small", "Espera de decisión · " + pr.head.sha.slice(0, 8)));
         for (const [decision, title] of [["merge", "Aprobar merge"], ["rechazar", "Rechazar PR"]]) {
           addButton(row, title, async () => {
             if (!window.confirm(title + " #" + pr.number + " (" + pr.head.sha.slice(0, 8) + ")")) return;
@@ -126,7 +168,9 @@ async function showRun(id, scroll = true) {
       if (state.selected !== id) return;
       const diagnosis = files["diagnostico.txt"] || files["revision.md"] || "";
       el("diagnosis").textContent = diagnosis;
-      el("diff").textContent = files["cambio.diff"] || "";
+      const diff = files["cambio.diff"] || "";
+      linesInto(el("diff"), diff, true);
+      el("diff").hidden = el("diff-title").hidden = !diff;
       el("proposal").hidden = false;
       el("issue").hidden = !diagnosis;
       el("issue-title").value = "Hallazgo de Gemini en ejecución " + id;
@@ -175,7 +219,21 @@ el("issue").addEventListener("submit", event => {
     report("Issue creado.", result.url);
   });
 });
-el("refresh").addEventListener("click", () => action(el("refresh"), refresh));
+el("archivo").addEventListener("change", showSource);
+el("refresh").addEventListener("click", () => action(el("refresh"),
+  () => Promise.all([refresh(), showSource()])));
+const navigation = document.querySelectorAll(".sidebar nav a");
+function highlightNavigation() {
+  const section = window.location.hash || "#revision";
+  navigation.forEach(item => {
+    const selected = item.getAttribute("href") === section;
+    item.classList.toggle("selected", selected);
+    if (selected) item.setAttribute("aria-current", "location");
+    else item.removeAttribute("aria-current");
+  });
+}
+window.addEventListener("hashchange", highlightNavigation);
+highlightNavigation();
 
 async function start() {
   state.session = await api("/api/sesion");
@@ -184,7 +242,7 @@ async function start() {
     el("simulacion").checked = true;
     el("simulacion").disabled = true;
   }
-  await refresh();
+  await Promise.all([refresh(), showSource()]);
 }
 start().catch(error => report(error.message));
 setInterval(() => {
