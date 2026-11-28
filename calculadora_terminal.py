@@ -7,20 +7,16 @@ import subprocess
 import sys
 import time
 
-from app import main as calcular
 from panel.app import FILES, LIMIT, GitHub, GitHubError, REPO, proposal_branch, verify_merge
 
 ROOT = Path(__file__).resolve().parent
 FILES = sorted(FILES)
 COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
 TASKS = """
-  1   Elegir archivo
-  2   Revisar con Gemini y proponer código
+  1   Ver archivo
+  2   Revisar archivo con Gemini
   3   Ejecutar pruebas con pytest
-  4   Ver o integrar una propuesta abierta
-  5   Usar la calculadora
-  6   Ver código actual del archivo
-  7   Ver antes y después de la última revisión
+  4   Pull requests
   0   Salir
 """
 
@@ -92,10 +88,10 @@ def show_diff(diff):
         print(color(visible(line), style))
 
 
-def read_code(github, filename, ref):
-    if filename not in FILES or not (ref == "main" or re.fullmatch(r"[0-9a-f]{40}", ref)):
-        raise GitHubError("Archivo o versión fuera del menú.")
-    data = github.get(f"/contents/{filename}", ref=ref)
+def read_code(github, filename):
+    if filename not in FILES:
+        raise GitHubError("Archivo fuera del menú.")
+    data = github.get(f"/contents/{filename}", ref="main")
     if data.get("encoding") != "base64" or data.get("size", LIMIT + 1) > LIMIT:
         raise GitHubError("GitHub no puede mostrar este archivo como texto.")
     try:
@@ -110,18 +106,7 @@ def show_code(heading, code):
         print(f"{color(f'{number:>4}', '2')}  {visible(line)}")
 
 
-def show_review(github, filename, latest):
-    if filename not in latest:
-        raise GitHubError("Todavía no hay una propuesta para este archivo en esta sesión.")
-    run_id, result = latest[filename]
-    sha = github.get(f"/actions/runs/{run_id}")["head_sha"]
-    show_code(f"Antes · {filename} · {sha[:8]}", read_code(github, filename, sha))
-    show_code(f"Después · {filename} · versión propuesta", result["propuesta.txt"])
-    title("Diff")
-    show_diff(result.get("cambio.diff", ""))
-
-
-def review(github, filename, latest):
+def review(github, filename):
     title(f"Revisión de {filename}")
     request = input("¿Qué quieres cambiar? (Enter para una revisión general): ").strip()
     request = request or "Revisa el archivo y propón una mejora concreta si encuentras un problema."
@@ -143,7 +128,6 @@ def review(github, filename, latest):
     if not proposed:
         print("Gemini no propuso un cambio.")
         return
-    latest[filename] = (source_id, result)
     show_code("Código propuesto", proposed)
     title("Comparación con el archivo original")
     show_diff(result.get("cambio.diff", ""))
@@ -198,16 +182,8 @@ def review_pr(github):
     files = github.get(f"/pulls/{number}/files", per_page=100)
     if not files or any(item["filename"] not in FILES or not item.get("patch") for item in files):
         raise GitHubError("Revisa el diff completo en GitHub antes de integrar.")
-    base = pr["base"]["sha"]
-    if not re.fullmatch(r"[0-9a-f]{40}", base):
-        raise GitHubError("GitHub devolvió una base de PR inválida.")
-    comparison = github.get(f"/compare/{base}...{sha}")
-    original = comparison["merge_base_commit"]["sha"]
     for item in files:
-        filename = item["filename"]
-        show_code(f"Antes · {filename} · {original[:8]}", read_code(github, filename, original))
-        show_code(f"Después · {filename} · {sha[:8]}", read_code(github, filename, sha))
-        title(f"Diff · {filename}")
+        title(f"Diff · {item['filename']}")
         show_diff(item["patch"])
     print(f"PR #{number} · {sha[:8]} · {visible(pr['html_url'])}")
     if authorize_pending_checks(github, pr):
@@ -230,33 +206,28 @@ def run_pytest():
 
 def main():
     github = GitHub(os.getenv("PANEL_GITHUB_TOKEN") or os.getenv("GITHUB_TOKEN"))
-    filename = "calculadora.py"
-    latest = {}
     while True:
         try:
             title("CALCULADORA  /  MANTENIMIENTO")
-            print(f"  Repositorio   {REPO}\n  Archivo       {color(filename, '1;36')}")
+            print(f"  Repositorio   {REPO}")
             print(TASKS)
             option = input("Selecciona una opción: ").strip()
             if option == "0":
                 return
-            if option == "1":
+            if option in {"1", "2"}:
                 title("Archivos del repositorio")
                 index = choose(FILES)
-                if index is not None:
-                    filename = FILES[index]
-            elif option == "2":
-                review(github, filename, latest)
+                if index is None:
+                    continue
+                filename = FILES[index]
+                if option == "1":
+                    show_code(f"{filename} · main", read_code(github, filename))
+                else:
+                    review(github, filename)
             elif option == "3":
                 run_pytest()
             elif option == "4":
                 review_pr(github)
-            elif option == "5":
-                calcular()
-            elif option == "6":
-                show_code(f"Código actual · {filename} · main", read_code(github, filename, "main"))
-            elif option == "7":
-                show_review(github, filename, latest)
             else:
                 print("Elige una opción del menú.")
         except GitHubError as error:

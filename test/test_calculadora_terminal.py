@@ -18,9 +18,7 @@ def test_review_requires_confirmation_before_publishing(monkeypatch, capsys):
     answers = iter(["Aclara el menú", "n"])
     monkeypatch.setattr(terminal, "run_workflow", workflow)
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
-    latest = {}
-    terminal.review(github, "app.py", latest)
-    assert latest["app.py"][0] == 321
+    terminal.review(github, "app.py")
     workflow.assert_called_once_with(github, "correccion-ia.yml", {
         "archivo": "app.py", "solicitud": "Aclara el menú", "simulacion": "true",
     }, require_success=False)
@@ -55,17 +53,17 @@ def test_run_retries_transient_404_without_dispatching_again(monkeypatch):
     assert github.get.call_count == 2
 
 
-def test_comparison_loads_original_from_run_commit(capsys):
+def test_view_file_fetches_current_content_again(monkeypatch, capsys):
     github = Mock()
-    sha = "a" * 40
     github.get.side_effect = [
-        {"head_sha": sha},
         {"encoding": "base64", "size": 9, "content": "cHJpbnQoMSkK"},
+        {"encoding": "base64", "size": 9, "content": "cHJpbnQoMikK"},
     ]
-    terminal.show_review(github, "app.py", {
-        "app.py": (99, {"propuesta.txt": "print(2)\n", "cambio.diff": "-print(1)\n+print(2)"}),
-    })
-    github.get.assert_called_with("/contents/app.py", ref=sha)
-    visible = capsys.readouterr().out
-    assert "Antes" in visible and "Después" in visible
-    assert "1  print(1)" in visible and "1  print(2)" in visible
+    answers = iter(["1", "1", "1", "1", "0"])
+    monkeypatch.setattr(terminal, "GitHub", lambda token: github)
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    terminal.main()
+    assert github.get.call_count == 2
+    github.get.assert_called_with("/contents/app.py", ref="main")
+    output = capsys.readouterr().out
+    assert "1  print(1)" in output and "1  print(2)" in output
