@@ -99,4 +99,7 @@ diagnóstico, el código propuesto y el diff antes de preguntar si debe abrir un
 pull request. Abre **4** para consultar propuestas abiertas, autorizar sus
 comprobaciones si GitHub lo solicita y aprobar el merge cuando estén en verde.
 **3** ejecuta pytest en tu copia local y **5** abre la calculadora original.
+**6** muestra el código actual en main. **7** compara el código que Gemini
+recibió con su última propuesta para el archivo en esta sesión. En **4**
+puedes volver a ver ambos archivos completos y el diff de un PR abierto.
 El menú usa el mismo token y los mismos workflows que el panel web.
