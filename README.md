@@ -79,3 +79,24 @@ empaquetado y el workflow de GHCR verifica el contenido servido por HTTP.
 python -m pip install pytest
 python -m pytest -v
 ```
+
+## Menú de mantenimiento en Terminal
+
+Con el entorno local y el token de GitHub configurados en `.env`:
+
+```bash
+source .venv/bin/activate
+python -m pip install -r requirements.txt pytest
+set -a
+source .env
+set +a
+python calculadora_terminal.py
+```
+
+Elige un archivo de la calculadora con **1** y usa **2** para solicitar una
+revisión. GitHub Actions ejecuta Gemini, pytest y Docker. El menú muestra el
+diagnóstico, el código propuesto y el diff antes de preguntar si debe abrir un
+pull request. Abre **4** para consultar propuestas abiertas, autorizar sus
+comprobaciones si GitHub lo solicita y aprobar el merge cuando estén en verde.
+**3** ejecuta pytest en tu copia local y **5** abre la calculadora original.
+El menú usa el mismo token y los mismos workflows que el panel web.

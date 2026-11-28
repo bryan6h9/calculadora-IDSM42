@@ -33,7 +33,7 @@ class GitHub:
     def __init__(self, token):
         self.token = token
 
-    def call(self, path="", method="GET", **kwargs):
+    def call(self, path="", method="GET", *, api_version="2022-11-28", **kwargs):
         if not self.token:
             raise GitHubError("Configura PANEL_GITHUB_TOKEN para conectar el panel.")
         try:
@@ -41,7 +41,7 @@ class GitHub:
                 method, f"https://api.github.com/repos/{REPO}{path}",
                 headers={"Authorization": f"Bearer {self.token}",
                          "Accept": "application/vnd.github+json",
-                         "X-GitHub-Api-Version": "2022-11-28"},
+                         "X-GitHub-Api-Version": api_version},
                 timeout=(5, 15), allow_redirects=False, **kwargs,
             )
         except requests.RequestException:
@@ -60,11 +60,11 @@ class GitHub:
     def dispatch(self, workflow, ref="main", inputs=None):
         response = self.call(
             f"/actions/workflows/{workflow}/dispatches", "POST",
-            json={"ref": ref, "inputs": inputs or {}},
+            api_version="2026-03-10", json={"ref": ref, "inputs": inputs or {}},
         )
         result = response.json() if response.content else {}
-        return {"url": result.get("html_url") or result.get("workflow_run_url")
-                or f"{REPO_URL}/actions/workflows/{workflow}"}
+        return {"id": result.get("workflow_run_id"),
+                "url": result.get("html_url") or f"{REPO_URL}/actions/workflows/{workflow}"}
 
     def files(self, artifact):
         response = self.call(f"/actions/artifacts/{artifact['id']}/zip")
