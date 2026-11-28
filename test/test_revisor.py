@@ -40,3 +40,25 @@ def test_terminal_review_and_iteration(monkeypatch, tmp_path, capsys):
     assert "+const x = 1;" in output
     assert "Esa ruta ya existe." in output
     assert "clave-de-prueba" not in output
+
+
+def test_mac_certificate_fallback(monkeypatch):
+    import ssl
+    from urllib.error import URLError
+
+    attempts = []
+    context = object()
+
+    def fake_response(request, timeout, **kwargs):
+        attempts.append(kwargs)
+        if len(attempts) == 1:
+            raise URLError(ssl.SSLCertVerificationError("certificado"))
+        return StringIO('{"ok": true}')
+
+    monkeypatch.setattr(revisor.sys, "platform", "darwin")
+    monkeypatch.setattr(revisor.Path, "is_file", lambda path: str(path) == "/etc/ssl/cert.pem")
+    monkeypatch.setattr(revisor.ssl, "create_default_context", lambda *, cafile: context)
+    monkeypatch.setattr(revisor, "urlopen", fake_response)
+
+    assert revisor.read_response(object()) == {"ok": True}
+    assert attempts == [{}, {"context": context}]

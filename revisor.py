@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import re
+import ssl
+import sys
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -63,6 +65,22 @@ def read_file(path):
         return validate_code(source.read(MAX_CODE + 1))
 
 
+def read_response(request):
+    try:
+        with urlopen(request, timeout=60) as response:
+            return json.load(response)
+    except URLError as error:
+        if sys.platform != "darwin" or not isinstance(error.reason, ssl.SSLCertVerificationError):
+            raise
+        # Some Python installations on macOS omit the system certificate bundle.
+        bundle = "/etc/ssl/cert.pem"
+        if not Path(bundle).is_file():
+            raise
+        context = ssl.create_default_context(cafile=bundle)
+        with urlopen(request, timeout=60, context=context) as response:
+            return json.load(response)
+
+
 def gemini_review(key, model, name, code, instruction, rewrite):
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise ValueError("GEMINI_MODEL contiene un nombre de modelo inválido.")
@@ -87,8 +105,7 @@ def gemini_review(key, model, name, code, instruction, rewrite):
         method="POST",
     )
     try:
-        with urlopen(request, timeout=60) as response:
-            result = json.load(response)
+        result = read_response(request)
     except HTTPError as error:
         messages = {
             400: "Gemini rechazó la solicitud. Verifica la clave y el modelo.",
@@ -99,7 +116,12 @@ def gemini_review(key, model, name, code, instruction, rewrite):
         }
         error_type = GeminiAccessError if error.code in {400, 401, 403} else ValueError
         raise error_type(messages.get(error.code, f"Gemini devolvió HTTP {error.code}.")) from None
-    except (URLError, TimeoutError):
+    except (URLError, ssl.SSLError, TimeoutError) as error:
+        reason = getattr(error, "reason", error)
+        if isinstance(reason, ssl.SSLCertVerificationError):
+            raise ValueError("Python no pudo verificar el certificado de Gemini en este equipo.") from None
+        if isinstance(reason, TimeoutError):
+            raise ValueError("Gemini tardó demasiado en responder. Intenta de nuevo.") from None
         raise ValueError("No se pudo conectar con Gemini. Revisa la conexión e intenta de nuevo.") from None
     except (ValueError, UnicodeError):
         raise ValueError("Gemini devolvió una respuesta que no se pudo leer.") from None
