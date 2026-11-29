@@ -60,7 +60,7 @@ jobs:
         id: cambio
         run: |
           archivo=$(jq -er '.file' revision/metadata.json)
-          case "$archivo" in index.html|calculadora.py|app.py) ;; *) exit 1 ;; esac
+          bash scripts/archivo-revisable.sh "$archivo"
           test "$(jq -er '.sha' revision/metadata.json)" = "$GITHUB_SHA"
           if [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]]; then
             echo "::error::main cambió después de validar. Genera y valida una propuesta nueva."
@@ -68,8 +68,8 @@ jobs:
           fi
           rama="gemini/correccion-$ORIGEN"
           git switch -c "$rama"
-          cp revision/propuesta.txt "$archivo"
-          git add -- "$archivo"
+          cp -- revision/propuesta.txt "$archivo"
+          git add -- ":(literal)$archivo"
           fecha=$(git show -s --format=%aI "$GITHUB_SHA")
           export GIT_AUTHOR_DATE="$fecha"
           export GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"

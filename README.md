@@ -79,3 +79,25 @@ empaquetado y el workflow de GHCR verifica el contenido servido por HTTP.
 python -m pip install pytest
 python -m pytest -v
 ```
+
+## Menú de mantenimiento en Terminal
+
+Con el entorno local y el token de GitHub configurados en `.env`:
+
+```bash
+source .venv/bin/activate
+python -m pip install -r requirements.txt pytest
+set -a
+source .env
+set +a
+python calculadora_terminal.py
+```
+
+**Ver archivos** lista los archivos Python registrados en main, incluyendo
+subcarpetas. Elige por número y luego pide comentarios o una propuesta.
+GitHub Actions genera el código y valida la propuesta con pytest y Docker.
+Después de ver el diff puedes rechazarla, abrir solo un pull request, o abrir
+el PR y aplicarlo a main cuando se cumplan los checks requeridos. Para aplicar
+cambios, el token necesita Contents en lectura y escritura.
+**Ejecutar pruebas con pytest** usa tu copia local. El **Historial de pull
+requests** muestra información de PR abiertos, cerrados o integrados.

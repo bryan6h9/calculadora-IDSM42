@@ -5,9 +5,6 @@ import os
 import re
 from pathlib import Path
 
-ALLOWED_FILES = ("index.html", "calculadora.py", "app.py")
-
-
 def parse(response, filename):
     response = re.split(r"(?m)^========== RETRY ATTEMPT .* ==========$", response)[-1].strip()
     sentinel = re.fullmatch(r"[*_` ]*(SIN_CAMBIOS|FUERA_DE_ALCANCE)[*_` .]*", response)
@@ -32,7 +29,8 @@ def parse(response, filename):
 
 def main():
     filename = os.environ["ARCHIVO"]
-    if filename not in ALLOWED_FILES:
+    # El workflow verifica previamente que el archivo sea rastreado y regular.
+    if filename != "index.html" and not filename.endswith(".py"):
         raise ValueError("Archivo fuera del alcance.")
     source = Path(filename).read_text()
     diagnosis, proposal = parse(Path(os.environ["OUTPUT_FILE"]).read_text(), filename)
