@@ -4,8 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       archivo:
-        type: choice
-        options: [index.html, calculadora.py, app.py]
+        type: string
         default: calculadora.py
       pr:
         description: PR del repositorio que se debe revisar
@@ -18,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: analisis-${{ github.event.pull_request.number || github.ref }}
+  group: analisis-${{ github.event.pull_request.number || inputs.pr || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -48,8 +47,8 @@ jobs:
             test "$(gh pr view "$PR" --json headRefOid --jq .headRefOid)" = "$sha"
             echo "sha=$sha" >> "$GITHUB_OUTPUT"
           else
-            case "$ARCHIVO" in index.html|calculadora.py|app.py) ;; *) exit 1 ;; esac
-            cp "$ARCHIVO" revision.txt
+            bash scripts/archivo-revisable.sh "$ARCHIVO"
+            cp -- "$ARCHIVO" revision.txt
           fi
           head -c 60000 revision.txt > entrada.txt
 

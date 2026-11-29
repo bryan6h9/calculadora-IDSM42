@@ -3,9 +3,12 @@ set -euo pipefail
 
 contexto=$(mktemp -d)
 trap 'rm -rf "$contexto"' EXIT
-cp app.py calculadora.py requirements.txt "$contexto/"
-mkdir "$contexto/test"
-cp test/test_calculadora.py test/test_app.py "$contexto/test/"
+git archive HEAD | tar -x -C "$contexto"
+if [[ -n "${ARCHIVO:-}" ]]; then
+  cp -- "$ARCHIVO" "$contexto/$ARCHIVO"
+fi
+# La .dockerignore del contenedor público excluye las fuentes Python.
+rm -f "$contexto/.dockerignore"
 docker build -t calculadora:pytest -f - "$contexto" <<'DOCKERFILE'
 FROM python:3.10-slim
 WORKDIR /proyecto

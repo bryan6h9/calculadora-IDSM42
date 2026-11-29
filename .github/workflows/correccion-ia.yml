@@ -5,9 +5,8 @@ on:
     inputs:
       archivo:
         description: Archivo de la calculadora que Gemini debe editar
-        type: choice
+        type: string
         required: true
-        options: [index.html, calculadora.py, app.py]
       solicitud:
         description: Describe el problema y el resultado esperado
         type: string
@@ -36,11 +35,11 @@ jobs:
         env:
           SOLICITUD: ${{ inputs.solicitud }}
         run: |
-          case "$ARCHIVO" in index.html|calculadora.py|app.py) ;; *) exit 1 ;; esac
+          bash scripts/archivo-revisable.sh "$ARCHIVO"
           test -n "$SOLICITUD"
           {
             printf 'Archivo: %s\nSolicitud: %s\n\nContenido original:\n' "$ARCHIVO" "$SOLICITUD"
-            cat "$ARCHIVO"
+            cat -- "$ARCHIVO"
           } > solicitud.txt
       - name: Pedir corrección a Gemini
         id: agente
@@ -89,7 +88,8 @@ jobs:
           python-version: "3.10"
       - name: Validar Docker
         run: |
-          cp propuesta.txt "$ARCHIVO"
+          bash scripts/archivo-revisable.sh "$ARCHIVO"
+          cp -- propuesta.txt "$ARCHIVO"
           docker build -t calculadora:propuesta .
           docker run --rm -d --name calculadora-propuesta -p 127.0.0.1:8080:80 calculadora:propuesta
           trap 'docker stop calculadora-propuesta' EXIT

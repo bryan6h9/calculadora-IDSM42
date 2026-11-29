@@ -5,7 +5,10 @@ import calculadora_terminal as terminal
 
 def test_review_requires_confirmation_before_publishing(monkeypatch, capsys):
     github = Mock()
+    sha = "a" * 40
     github.get.side_effect = [
+        {"object": {"sha": sha}},
+        {"head_sha": sha, "conclusion": "success"},
         {"artifacts": [{"name": "propuesta-gemini", "expired": False}]},
         {"jobs": [{"name": "validar", "conclusion": "success"}]},
     ]
@@ -18,7 +21,7 @@ def test_review_requires_confirmation_before_publishing(monkeypatch, capsys):
     answers = iter(["Aclara el menú", "n"])
     monkeypatch.setattr(terminal, "run_workflow", workflow)
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
-    terminal.review(github, "app.py")
+    terminal.review(github, "app.py", sha)
     workflow.assert_called_once_with(github, "correccion-ia.yml", {
         "archivo": "app.py", "solicitud": "Aclara el menú", "simulacion": "true",
     }, require_success=False)
@@ -35,8 +38,7 @@ def test_only_authorizes_pending_checks_for_selected_pr(monkeypatch):
         {"id": 2, "path": ".github/workflows/test.yml", "conclusion": "action_required",
          "pull_requests": [{"number": 8}]},
     ]}
-    monkeypatch.setattr(terminal, "yes", lambda _: True)
-    assert terminal.authorize_pending_checks(github, pr)
+    terminal.authorize_pending_checks(github, pr, set())
     github.call.assert_called_once_with("/actions/runs/1/approve", "POST")
 
 
@@ -53,17 +55,22 @@ def test_run_retries_transient_404_without_dispatching_again(monkeypatch):
     assert github.get.call_count == 2
 
 
-def test_view_file_fetches_current_content_again(monkeypatch, capsys):
+def test_file_menu_lists_nested_python_and_fetches_at_main_sha(monkeypatch, capsys):
     github = Mock()
+    sha = "a" * 40
     github.get.side_effect = [
+        {"object": {"sha": sha}},
+        {"tree": [
+            {"type": "blob", "mode": "100644", "path": "nuevo/ejemplo.py"},
+            {"type": "blob", "mode": "120000", "path": "enlace.py"},
+            {"type": "blob", "mode": "100644", "path": "index.html"},
+        ]},
         {"encoding": "base64", "size": 9, "content": "cHJpbnQoMSkK"},
-        {"encoding": "base64", "size": 9, "content": "cHJpbnQoMikK"},
     ]
-    answers = iter(["1", "1", "1", "1", "0"])
-    monkeypatch.setattr(terminal, "GitHub", lambda token: github)
+    answers = iter(["1", "3"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
-    terminal.main()
-    assert github.get.call_count == 2
-    github.get.assert_called_with("/contents/app.py", ref="main")
+    terminal.view_files(github)
+    github.get.assert_called_with("/contents/nuevo/ejemplo.py", ref=sha)
     output = capsys.readouterr().out
-    assert "1  print(1)" in output and "1  print(2)" in output
+    assert "nuevo/ejemplo.py" in output and "1  print(1)" in output
+    assert "index.html" not in output and "enlace.py" not in output

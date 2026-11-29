@@ -93,11 +93,11 @@ set +a
 python calculadora_terminal.py
 ```
 
-Usa **1** para elegir un archivo por número y leer su código actual en main.
-Vuelve a entrar en **Ver archivo** tras integrar un cambio para leer la
-versión actualizada. **2** permite elegir un archivo y solicitar a Gemini
-una revisión. El menú muestra el diagnóstico, el código propuesto y el diff
-antes de preguntar si debe abrir un pull request. **3** ejecuta pytest en tu
-copia local. En **4** puedes consultar el diff de un PR abierto, autorizar
-sus comprobaciones y confirmar el merge cuando estén en verde.
-El menú usa el mismo token y los mismos workflows que el panel web.
+**Ver archivos** lista los archivos Python registrados en main, incluyendo
+subcarpetas. Elige por número y luego pide comentarios o una propuesta.
+GitHub Actions genera el código y valida la propuesta con pytest y Docker.
+Después de ver el diff puedes rechazarla, abrir solo un pull request, o abrir
+el PR y aplicarlo a main cuando se cumplan los checks requeridos. Para aplicar
+cambios, el token necesita Contents en lectura y escritura.
+**Ejecutar pruebas con pytest** usa tu copia local. El **Historial de pull
+requests** muestra información de PR abiertos, cerrados o integrados.
