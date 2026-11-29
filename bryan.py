@@ -1,11 +1,12 @@
 from datetime import datetime
-from time import sleep
+import time
 
 def main():
     try:
         while True:
-            print(f"\r{datetime.now():%H:%M:%S}", end="", flush=True)
-            sleep(1)
+            # Se utiliza end="" para mantener el cursor en la misma línea
+            print(f"\rHora actual: {datetime.now():%H:%M:%S}", end="", flush=True)
+            time.sleep(1)
     except KeyboardInterrupt:
         print("\nReloj detenido.")
 
