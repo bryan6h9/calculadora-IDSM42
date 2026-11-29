@@ -219,8 +219,13 @@ def implement(github, pr, filename, proposed):
     approved = set()
     while True:
         current = github.get(pull)
-        if current["head"]["sha"] != sha or current["state"] != "open":
-            raise GitHubError("El PR cambió durante la espera. Revísalo en GitHub.")
+        if current["head"]["sha"] != sha:
+            raise GitHubError("El código del PR cambió durante la espera. Revísalo en GitHub.")
+        if current.get("merged"):
+            print(color("Este PR ya está integrado en main.", "1;32"))
+            return
+        if current["state"] != "open":
+            raise GitHubError("El PR se cerró durante la espera sin integrarse.")
         authorize_pending_checks(github, current, approved)
         try:
             verify_merge(github, current, sha)
