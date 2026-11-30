@@ -80,3 +80,14 @@ def test_parser_accepts_diagnosis_after_a_single_block():
         "```python3\nprint(1)\n```\nNota de verificación.", "app.py"
     ) == ("Nota de verificación.", "print(1)\n")
     assert parse("**SIN_CAMBIOS**", "app.py") == ("SIN_CAMBIOS", None)
+
+
+def test_github_retries_transient_reads(monkeypatch):
+    github = GitHub("test")
+    response = Mock()
+    response.json.return_value = {"status": "completed"}
+    send = Mock(side_effect=[GitHubError("Conexión", transient=True), response])
+    monkeypatch.setattr(github, "call", send)
+    monkeypatch.setattr("panel.app.time.sleep", lambda _: None)
+    assert github.get("/actions/runs/1") == {"status": "completed"}
+    assert send.call_count == 2

@@ -3,6 +3,7 @@ import hmac
 import io
 import os
 import re
+import time
 import secrets
 import zipfile
 
@@ -26,9 +27,10 @@ LIMIT = 512 * 1024
 
 
 class GitHubError(Exception):
-    def __init__(self, message, *, status=None):
+    def __init__(self, message, *, status=None, transient=False):
         super().__init__(message)
         self.status = status
+        self.transient = transient
 
 
 class GitHub:
@@ -47,18 +49,24 @@ class GitHub:
                 timeout=(5, 15), allow_redirects=False, **kwargs,
             )
         except requests.RequestException:
-            raise GitHubError("No se pudo conectar con GitHub.") from None
+            raise GitHubError("No se pudo conectar con GitHub.", transient=True) from None
         if not response.ok:
             messages = {401: "Token inválido o caducado.", 403: "Revisa los permisos del token y los límites de API.",
                         404: "Recurso ausente o sin acceso.", 405: "GitHub bloqueó la operación con sus reglas.",
                         409: "El estado del repositorio cambió. Actualiza el panel.",
                         422: "GitHub rechazó la operación. Revisa la rama, el workflow y las reglas del repositorio."}
             raise GitHubError(f"GitHub ({response.status_code}). {messages.get(response.status_code, '')}",
-                              status=response.status_code)
+                              status=response.status_code, transient=response.status_code in {502, 503, 504})
         return response
 
     def get(self, path="", **params):
-        return self.call(path, params=params).json()
+        for delay in (1, 2, 4, None):
+            try:
+                return self.call(path, params=params).json()
+            except GitHubError as error:
+                if not error.transient or delay is None:
+                    raise
+                time.sleep(delay)
 
     def dispatch(self, workflow, ref="main", inputs=None):
         response = self.call(

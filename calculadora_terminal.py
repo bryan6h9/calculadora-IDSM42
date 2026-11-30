@@ -1,4 +1,5 @@
 """Menú de mantenimiento para la calculadora del repositorio."""
+import argparse
 import base64
 import os
 from pathlib import Path
@@ -136,6 +137,20 @@ def comment_on_code(github, filename, sha):
     print(visible(result["revision.md"]))
 
 
+def show_proposal(result):
+    title("Diagnóstico")
+    print(visible(result.get("diagnostico.txt", "Sin diagnóstico disponible.")))
+    proposed = result.get("propuesta.txt")
+    if not proposed:
+        print("Gemini no propuso un cambio.")
+        return "", ""
+    show_code("Código propuesto", proposed)
+    diff = result.get("cambio.diff", "")
+    title("Líneas que cambiarían")
+    show_diff(diff)
+    return proposed, diff
+
+
 def review(github, filename, sha):
     ensure_current(github, sha)
     prompt = input("¿Qué quieres corregir? (Enter para revisión general): ").strip()
@@ -150,16 +165,9 @@ def review(github, filename, sha):
     if run["head_sha"] != sha:
         raise GitHubError("main cambió antes de generar la propuesta. Vuelve a abrir el archivo.")
     result = artifact_for(github, source_id, "propuesta-gemini")
-    title("Diagnóstico")
-    print(visible(result.get("diagnostico.txt", "Sin diagnóstico disponible.")))
-    proposed = result.get("propuesta.txt")
+    proposed, diff = show_proposal(result)
     if not proposed:
-        print("Gemini no propuso un cambio.")
         return
-    show_code("Código propuesto", proposed)
-    diff = result.get("cambio.diff", "")
-    title("Líneas que cambiarían")
-    show_diff(diff)
     jobs = github.get(path + "/jobs", per_page=40)["jobs"]
     if run["conclusion"] != "success" or not any(
         job["name"] == "validar" and job["conclusion"] == "success" for job in jobs
@@ -211,8 +219,13 @@ def implement(github, pr, filename, proposed):
     approved = set()
     while True:
         current = github.get(pull)
-        if current["head"]["sha"] != sha or current["state"] != "open":
-            raise GitHubError("El PR cambió durante la espera. Revísalo en GitHub.")
+        if current["head"]["sha"] != sha:
+            raise GitHubError("El código del PR cambió durante la espera. Revísalo en GitHub.")
+        if current.get("merged"):
+            print(color("Este PR ya está integrado en main.", "1;32"))
+            return
+        if current["state"] != "open":
+            raise GitHubError("El PR se cerró durante la espera sin integrarse.")
         authorize_pending_checks(github, current, approved)
         try:
             verify_merge(github, current, sha)
@@ -310,5 +323,27 @@ def main():
             return
 
 
+def cli():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--resultado", type=int, metavar="ID",
+                        help="Muestra una propuesta ya iniciada sin enviar otra solicitud")
+    args = parser.parse_args()
+    if args.resultado is None:
+        main()
+        return
+    github = GitHub(os.getenv("PANEL_GITHUB_TOKEN") or os.getenv("GITHUB_TOKEN"))
+    try:
+        run = github.get(f"/actions/runs/{args.resultado}")
+        print(visible(run["html_url"]))
+        if run["path"] != ".github/workflows/correccion-ia.yml":
+            raise GitHubError("El ID no corresponde a una ejecución de corrección.")
+        if run["status"] != "completed":
+            raise GitHubError("GitHub todavía está procesando esta propuesta.")
+        show_proposal(artifact_for(github, args.resultado, "propuesta-gemini"))
+        print("Resultado de GitHub:", visible(run["conclusion"]))
+    except GitHubError as error:
+        parser.exit(1, f"Error: {visible(str(error))}\n")
+
+
 if __name__ == "__main__":
-    main()
+    cli()

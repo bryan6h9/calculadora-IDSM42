@@ -74,3 +74,17 @@ def test_file_menu_lists_nested_python_and_fetches_at_main_sha(monkeypatch, caps
     output = capsys.readouterr().out
     assert "nuevo/ejemplo.py" in output and "1  print(1)" in output
     assert "index.html" not in output and "enlace.py" not in output
+
+
+def test_implement_recognizes_pr_already_merged(monkeypatch, capsys):
+    github = Mock()
+    pr = {"number": 24, "head": {"sha": "a" * 40}}
+    github.get.side_effect = [
+        [{"filename": "calculadora.py"}],
+        {"head": pr["head"], "state": "closed", "merged": True},
+    ]
+    monkeypatch.setattr(terminal, "proposal_branch", lambda pull: True)
+    monkeypatch.setattr(terminal, "read_code", lambda *args: "def sumar(a, b): return a + b")
+    terminal.implement(github, pr, "calculadora.py", "def sumar(a, b): return a + b")
+    assert "ya está integrado" in capsys.readouterr().out
+    github.call.assert_not_called()
