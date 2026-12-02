@@ -31,12 +31,15 @@ def main():
             elif opcion == "3":
                 resultado = multiplicar(a, b)
             else:
+                if b == 0:
+                    print("Error: No se puede dividir entre cero.")
+                    continue
                 resultado = dividir(a, b)
 
             print("Resultado:", resultado)
 
-        except ValueError as error:
-            print("Error:", error)
+        except ValueError:
+            print("Error: Entrada inválida, por favor ingresa números.")
 
 
 if __name__ == "__main__":
